@@ -6,14 +6,14 @@
 ENGINE_URL="https://raw.githubusercontent.com/bin456789/reinstall/main/reinstall.sh"
 ENGINE="/root/reinstall.sh"
 
-R='\033[1;31m'; G='\033[1;32m'; Y='\033[1;33m'; B='\033[1;34m'
-M='\033[1;35m'; C='\033[1;36m'; W='\033[1;37m'; D='\033[2m'; N='\033[0m'
+R='\033[1;38;5;196m'; G='\033[1;38;5;46m'; Y='\033[1;38;5;226m'; B='\033[1;38;5;33m'
+M='\033[1;38;5;201m'; C='\033[1;38;5;51m'; W='\033[1;38;5;231m'; D='\033[38;5;250m'; N='\033[0m'
 
 line()  { echo -e "${B}----------------------------------------${N}"; }
 step()  { echo; line; echo -e " ${M}[$1]${N} ${W}$2${N}"; line; }
 info()  { printf "  ${C}%-10s${N}: ${W}%s${N}\n" "$1" "$2"; }
-ok()    { echo -e " ${G}[OK]${N} $*"; }
-warn()  { echo -e " ${Y}[!]${N} $*"; }
+ok()    { echo -e " ${G}[OK]${N} ${W}$*${N}"; }
+warn()  { echo -e " ${Y}[!] $*${N}"; }
 die()   { echo -e "\n ${R}[ERROR] $*${N}" >&2; exit 1; }
 ask()   { echo -ne " ${Y}>>${N} ${W}$1${N} "; }
 
@@ -22,7 +22,6 @@ banner() {
     echo -e "${C}========================================${N}"
     echo -e "${M}       S I S     N A I N G${N}"
     echo -e "${W}          VPS REBUILD TOOL${N}"
-    echo -e "${D}        github.com/SisNaing66${N}"
     echo -e "${C}========================================${N}"
 }
 
@@ -46,8 +45,8 @@ main() {
     [[ "$ans" =~ ^([yY]|[yY][eE][sS])$ ]] || { warn "Cancelled. Nothing was changed."; exit 0; }
 
     step "1/3" "Select OS"
-    echo -e "  ${G}1)${N} Ubuntu 22.04 LTS"
-    echo -e "  ${G}2)${N} Ubuntu 24.04 LTS"
+    echo -e "  ${G}1)${N} ${W}Ubuntu 22.04 LTS${N}"
+    echo -e "  ${G}2)${N} ${W}Ubuntu 24.04 LTS${N}"
     echo
     while true; do
         ask "Choose (1/2):"; read -r os </dev/tty || exit 1
