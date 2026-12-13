@@ -2,11 +2,15 @@
 set -u
 VERSION="2.0"
 PW_SHA256="a73f71be4863ac36c38eaa4c169b27bbd06d337553ee18044163262c2f49957c"
-C_BLUE='\033[1;34m'
-C_TEAL='\033[1;36m'
-C_GREEN='\033[1;32m'
-C_RED='\033[1;31m'
-C_ORANGE='\033[1;33m'
+C_BLUE='\033[1;38;5;33m'
+C_TEAL='\033[1;38;5;51m'
+C_GREEN='\033[1;38;5;46m'
+C_RED='\033[1;38;5;196m'
+C_ORANGE='\033[1;38;5;214m'
+C_YELLOW='\033[1;38;5;226m'
+C_PINK='\033[1;38;5;201m'
+C_WHITE='\033[1;38;5;231m'
+C_GRAY='\033[38;5;245m'
 C_NC='\033[0m'
 GH_RAW="https://raw.githubusercontent.com"
 URL_3XUI_SANAEI="${GH_RAW}/mhsanaei/3x-ui/master/install.sh"
@@ -16,7 +20,7 @@ URL_ZIVPN_UNINSTALL="${GH_RAW}/Ntungwa/ZiVPN/main/uninstall.sh"
 URL_DOTY_INSTALL="${GH_RAW}/dotywrt/doty/main/install.sh"
 GH_RELEASE="https://github.com"
 URL_CLOUDFLARED_BASE="${GH_RELEASE}/cloudflare/cloudflared/releases/latest/download"
-press_enter() { echo; read -rp "  Press Enter to continue..." _; echo; }
+press_enter() { echo; printf '%b  >> Press Enter to continue...%b' "$C_YELLOW" "$C_NC"; read -r _; echo; }
 need_root() {
     if [ "${EUID:-$(id -u)}" -ne 0 ]; then
         echo "  [!] Please run as root."
@@ -47,38 +51,53 @@ gather_info() {
     [ -z "${SYS_CC:-}" ] && SYS_CC="--"
     SYS_LOC="${SYS_COUNTRY}, ${SYS_CC}"
 }
+hr()    { printf '%b%s%b\n' "$1" "==============================================" "$C_NC"; }
+head_() { printf '%b----[ %b%s%b ]%s%b\n' "$C_BLUE" "$C_PINK" "$1" "$C_BLUE" "$(printf '%*s' $((36 - ${#1})) '' | tr ' ' '-')" "$C_NC"; }
+info()  { printf '  %b%-11s%b: %b%s%b\n' "$C_TEAL" "$1" "$C_GRAY" "$C_WHITE" "$2" "$C_NC"; }
+cell()  { printf '%b[%b%s%b] %b%-17s%b' "$C_GRAY" "$3" "$1" "$C_GRAY" "$C_WHITE" "$2" "$C_NC"; }
+row()   { printf '  '; cell "$1" "$2" "$C_GREEN"; [ -n "${3:-}" ] && { printf ' '; cell "$3" "$4" "$C_GREEN"; }; echo; }
+ram_bar() {
+    local pct n bar color=$C_GREEN
+    pct=$(free -m 2>/dev/null | awk '/^Mem:/{printf "%d", $3*100/$2}')
+    pct=${pct:-0}; n=$((pct / 5))
+    [ "$pct" -ge 60 ] && color=$C_YELLOW
+    [ "$pct" -ge 85 ] && color=$C_RED
+    bar=$(printf '%*s' "$n" '' | tr ' ' '#')
+    bar=$(printf '%-20s' "$bar" | tr ' ' '.')
+    printf '  %b%-11s%b: %b[%-20s] %s%%%b\n' "$C_TEAL" "RAM USAGE" "$C_GRAY" "$color" "$bar" "$pct" "$C_NC"
+}
 draw_screen() {
-cat <<EOF
-==============================================
-  SISNAING TOOLKIT v2.0
-==============================================
-  OS         : $SYS_OS
-  UPTIME     : $SYS_UPTIME
-  IPv4       : $SYS_IPV4
-  SERVER RAM : $SYS_RAM
-  CPU CORES  : ${SYS_CPU} Cores
-  ISP        : $SYS_ISP_FULL
-  LOCATION   : $SYS_LOC
-----------------------------------------------
-  [01] SSH Manager       [07] Dark SSH Manager
-  [02] MHSanaei 3X-UI    [08] Alireza0 3X-UI
-  [03] ZI-VPN Install    [09] ZI-VPN Uninstall
-  [04] Argo Tunnel       [10] Doty Tunnel
-  [05] Ubuntu Info       [11] Selector Tool
-  [06] RDP Installer
-----------------------------------------------
-  [12] System Update     [16] Benchmark
-  [13] Clean Cache       [17] Port Info
-  [14] Disk Space        [18] Clean Logs
-  [15] VPS Status        [19] X-UI Login Info
-  [00] Exit              [88] Reboot
-  [20] Install '69' Shortcut
-==============================================
-  VERSION       : 2.0
-  SCRIPT BY     : SisNaing
-  CONTACT OWNER : t.me/SisNaing6
-==============================================
-EOF
+    clear 2>/dev/null
+    hr "$C_TEAL"
+    printf '%b           S I S N A I N G%b\n' "$C_PINK" "$C_NC"
+    printf '%b             TOOLKIT v%s%b\n' "$C_YELLOW" "$VERSION" "$C_NC"
+    hr "$C_TEAL"
+    info "OS" "$SYS_OS"
+    info "UPTIME" "$SYS_UPTIME"
+    info "IPv4" "$SYS_IPV4"
+    info "SERVER RAM" "$SYS_RAM"
+    ram_bar
+    info "CPU CORES" "${SYS_CPU} Cores"
+    info "ISP" "$SYS_ISP_FULL"
+    info "LOCATION" "$SYS_LOC"
+    head_ "VPN & TOOLS"
+    row 01 "SSH Manager"    07 "Dark SSH Manager"
+    row 02 "MHSanaei 3X-UI" 08 "Alireza0 3X-UI"
+    row 03 "ZI-VPN Install" 09 "ZI-VPN Uninstall"
+    row 04 "Argo Tunnel"    10 "Doty Tunnel"
+    row 05 "Ubuntu Info"    11 "Selector Tool"
+    row 06 "RDP Installer"
+    head_ "SYSTEM"
+    row 12 "System Update"  16 "Benchmark"
+    row 13 "Clean Cache"    17 "Port Info"
+    row 14 "Disk Space"     18 "Clean Logs"
+    row 15 "VPS Status"     19 "X-UI Login Info"
+    row 20 "Install '69'"
+    printf '  '; cell 00 "Exit" "$C_RED"; printf ' '; cell 88 "Reboot" "$C_RED"; echo
+    hr "$C_TEAL"
+    info "SCRIPT BY" "SisNaing"
+    info "CONTACT" "t.me/SisNaing6"
+    hr "$C_TEAL"
 }
 tool_status() {
     echo "  Uptime: $(uptime -p 2>/dev/null)"
@@ -191,11 +210,11 @@ ssh_manager_menu() {
     while true; do
         echo
         printf '%b  ◆ SISNAING SSH MANAGER ◆%b\n' "$C_TEAL" "$C_NC"
-        echo "  [1] Create SSH user"
-        echo "  [2] Delete SSH user"
-        echo "  [3] List SSH users"
-        echo "  [0] Back"
-        read -rp "  Select: " c
+        row 1 "Create SSH user"
+        row 2 "Delete SSH user"
+        row 3 "List SSH users"
+        row 0 "Back"
+        printf '%b  >> Select: %b' "$C_YELLOW" "$C_NC"; read -r c
         case "${c:-}" in
             1) ssh_create_user; press_enter ;;
             2) ssh_delete_user; press_enter ;;
@@ -313,16 +332,18 @@ install_69() {
 
 main() {
     local pw=""
-    read -rsp "  Password: " pw; echo
+    clear 2>/dev/null
+    printf '%b  SISNAING TOOLKIT%b\n' "$C_PINK" "$C_NC"
+    printf '%b  >> Password: %b' "$C_YELLOW" "$C_NC"; read -rs pw; echo
     if [ "$(printf '%s' "${pw:-}" | sha256sum | cut -d' ' -f1)" != "$PW_SHA256" ]; then
-        echo "  [!] Wrong password."
+        printf '%b  [!] Wrong password.%b\n' "$C_RED" "$C_NC"
         exit 1
     fi
     gather_info
     local choice=""
     while true; do
         draw_screen
-        read -rp ">> Select: " choice || break
+        printf '%b>> Select: %b' "$C_YELLOW" "$C_NC"; read -r choice || break
         case "${choice:-}" in
             01|1)  ssh_manager_menu ;;
             02|2)  install_3xui_sanaei ;;
