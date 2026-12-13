@@ -1,22 +1,23 @@
 #!/bin/bash
 # ============================================================
-#  SisNaing VPS Rebuild — Ubuntu 22.04 / 24.04  (v2)
+#  SisNaing VPS Rebuild — Ubuntu 22.04 / 24.04  (v3)
 #  ------------------------------------------------------------
 #  Author : SisNaing
 #  GitHub : https://github.com/SisNaing66
 #  Repo   : https://github.com/SisNaing66/vps-rebuild
 #  Brand  : SIS NAING
 #
-#  နည်းလမ်း (v1 က debootstrap နည်း မရလို့ ပြင်ထားတာ):
-#  Live OS ပေါ်မှာ Disk ကို တိုက်ရိုက် Format လုပ်လို့မရဘူး —
-#  Kernel က Partition Table အသစ်ကို လက်မခံလို့ပါ။
-#  ဒီ v2 က Official Ubuntu Live Server ISO ကို ဒေါင်းပြီး
-#  GRUB ကနေ Installer ကို Boot တက်ခိုင်းတယ်။
-#  Installer (Subiquity, RAM ထဲမှာ Run တယ်) က Disk ကို
-#  ဖျက်ပြီး Ubuntu အသစ် တင်ပေးတယ်။
-#  autoinstall.yaml ကို Installer ရဲ့ initrd ထဲ ထည့်ပေးတယ် —
-#  Subiquity က Root Filesystem မှာ autoinstall.yaml ကို ရှာတယ်။
-#  Password Hash က VPS ပေါ်မှာပဲ ထုတ်တယ် — Repo ထဲ မပါဘူး။
+#  နည်းလမ်း (v3 — initrd ဖြေစရာ မလိုတော့ဘူး):
+#  1. Official Ubuntu Live Server ISO ကို /boot/ မှာ ဒေါင်းတယ်
+#  2. GRUB loopback နဲ့ ISO ကနေ Installer ကို Boot တက်ခိုင်းတယ်
+#  3. Installer က GitHub က user-data (NoCloud-Net seed) ကို
+#     ဖတ်ပြီး Disk ဖျက်ကာ Ubuntu အသစ် တင်ပေးတယ်
+#  4. Root Password Hash ကို Kernel Command Line မှာ
+#     base64 နဲ့ ပေးတယ် — Repo ထဲ Password မပါဘူး
+#     Installer က early-commands နဲ့ Hash ကို ဖတ်ပြီး
+#     late-commands နဲ့ root + sisnaing Password ချပေးတယ်
+#  5. Installer Boot က One-time ပဲ (grub-reboot) —
+#     Installer Fail ရင် နောက် Reboot မှာ OS အဟောင်း ပြန်တက်တယ်
 #
 #  သုံးပုံ (Termius):
 #    bash rebuild.sh
@@ -28,13 +29,11 @@
 #  ⚠️ Disk တစ်ခုလုံး ဖျက်မယ် — Data အကုန် ပျက်မယ်
 #  ❌ OpenVZ / LXC မှာ မရဘူး (KVM / Dedicated ပဲ)
 #  လက်ရှိ OS က Debian / Ubuntu ဖြစ်ရမယ် (apt ရှိရမယ်)
-#  Installer Boot က One-time ပဲ (grub-reboot) — Installer
-#  Fail ရင် နောက် Reboot မှာ OS အဟောင်း ပြန်တက်တယ်။
 # ============================================================
 set -e
 
 echo "=============================================="
-echo "  SisNaing VPS Rebuild — Ubuntu (v2)"
+echo "  SisNaing VPS Rebuild — Ubuntu (v3)"
 echo "  by SisNaing | github.com/SisNaing66"
 echo "=============================================="
 echo "IP       : $(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -85,8 +84,8 @@ while true; do
   echo -n "ရွေးပါ [1/2]: "
   read OS_CHOICE
   case "$OS_CHOICE" in
-    1) OS_VERSION="22.04"; CODENAME="jammy";  ISO_URL="https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso"; break ;;
-    2) OS_VERSION="24.04"; CODENAME="noble"; ISO_URL="https://releases.ubuntu.com/24.04/ubuntu-24.04.3-live-server-amd64.iso"; break ;;
+    1) OS_VERSION="22.04"; ISO_URL="https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso"; break ;;
+    2) OS_VERSION="24.04"; ISO_URL="https://releases.ubuntu.com/24.04/ubuntu-24.04.3-live-server-amd64.iso"; break ;;
     *) echo "1 ဒါမှမဟုတ် 2 ပဲ ရိုက်ပါ." ;;
   esac
 done
@@ -113,7 +112,6 @@ while true; do
   break
 done
 
-HOSTNAME_NOW="$(hostname)"
 IFACE="$(ip route 2>/dev/null | awk '/^default/{print $5; exit}')"
 MYIP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 
@@ -121,28 +119,30 @@ echo ""
 echo "=============================================="
 echo "  အကျဉ်းချုပ်"
 echo "=============================================="
-echo "  OS       : Ubuntu $OS_VERSION ($CODENAME)"
+echo "  OS       : Ubuntu $OS_VERSION"
 echo "  Network  : $IFACE / $MYIP"
 echo "  User     : root ( + sisnaing, Password တူ)"
 echo "  SSH Port : 22"
-echo "  နည်း     : GRUB + Official Ubuntu Installer"
+echo "  နည်း     : GRUB loopback ISO + Ubuntu Installer"
 echo "=============================================="
 echo ""
 echo -n "Enter ခေါက်ရင် Installer Boot တက်မယ် (မလုပ်ချင်ရင် Ctrl+C နှိပ်ပါ): "
 read DUMMY
 
-# ---------- Tool တွေ + Password Hash ----------
+# ---------- Tool တွေ + Password Hash (base64) ----------
 echo ""
 echo "⬇️  လိုတဲ့ Tool တွေ သွင်းနေတယ်..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq curl cpio gzip openssl grub-pc-bin grub-efi-amd64-bin genisoimage 2>/dev/null || apt-get install -y -qq curl cpio gzip openssl
+apt-get install -y -qq curl openssl grub-pc-bin grub-efi-amd64-bin 2>/dev/null || apt-get install -y -qq curl openssl
 
 PW_HASH="$(openssl passwd -6 "$PW1")"
 unset PW1 PW2
+PW_HASH_B64="$(printf '%s' "$PW_HASH" | base64 -w0)"
+unset PW_HASH
 
-# ---------- ISO ဒေါင်း ----------
-mkdir -p /boot/installer
+# ---------- ISO ဒေါင်း (အဟောင်း /boot/installer ဖိုင်တွေ ရှင်း) ----------
+rm -rf /boot/installer
 ISO_FILE="/boot/ubuntu-install.iso"
 if [ ! -f "$ISO_FILE" ] || [ "$(stat -c%s "$ISO_FILE" 2>/dev/null || echo 0)" -lt 1000000000 ]; then
   echo "⬇️  Official Ubuntu $OS_VERSION ISO ဒေါင်းနေတယ် (~2GB, ခဏကြာမယ်)..."
@@ -155,73 +155,25 @@ if [ "$ISO_SIZE" -lt 1000000000 ]; then
 fi
 echo "✅ ISO ရပြီ ($ISO_SIZE bytes)"
 
-# ---------- ISO ကနေ Kernel + Initrd ထုတ် ----------
-echo "📦 ISO ကနေ Kernel + Initrd ထုတ်နေတယ်..."
-mkdir -p /mnt/iso
-mount -o loop "$ISO_FILE" /mnt/iso
-cp /mnt/iso/casper/vmlinuz /boot/installer/vmlinuz
-cp /mnt/iso/casper/initrd /boot/installer/initrd
-umount /mnt/iso
-
-# ---------- autoinstall.yaml ရေး (VPS ပေါ်မှာပဲ, Repo ထဲ မပါဘူး) ----------
-cat > /boot/installer/autoinstall.yaml <<AUTO_EOF
-version: 1
-identity:
-  hostname: $HOSTNAME_NOW
-  username: sisnaing
-  password: "$PW_HASH"
-locale: en_US.UTF-8
-keyboard:
-  layout: us
-timezone: Asia/Yangon
-network:
-  version: 2
-  ethernets:
-    id0:
-      match:
-        name: "e*"
-      dhcp4: true
-storage:
-  layout:
-    name: direct
-ssh:
-  install-server: true
-  allow-pw: true
-packages:
-  - openssh-server
-  - curl
-late-commands:
-  - echo 'root:$PW_HASH' | curtin in-target --target=/target -- chpasswd -e
-  - printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' | curtin in-target --target=/target -- tee /etc/ssh/sshd_config.d/99-root.conf
-  - curtin in-target --target=/target -- systemctl enable ssh
-AUTO_EOF
-
-# ---------- autoinstall.yaml ကို initrd ထဲ ထည့် ----------
-echo "📦 autoinstall.yaml ကို initrd ထဲ ထည့်နေတယ်..."
-rm -rf /tmp/initrd-work
-mkdir -p /tmp/initrd-work
-cd /tmp/initrd-work
-zcat /boot/installer/initrd | cpio -id --quiet
-cp /boot/installer/autoinstall.yaml ./autoinstall.yaml
-find . | cpio -H newc -o --quiet | gzip -9 > /boot/installer/initrd-new.gz
-cd /
-rm -rf /tmp/initrd-work
-mv /boot/installer/initrd-new.gz /boot/installer/initrd
-ls -lh /boot/installer/
-
-# ---------- GRUB Entry (One-time Boot) ----------
+# ---------- GRUB Entry (One-time Boot, loopback ISO) ----------
 cat > /etc/grub.d/40_sisnaing_rebuild <<GRUB_EOF
 #!/bin/sh
 exec tail -n +3 \$0
 menuentry 'SisNaing Rebuild Installer' {
-  linux /boot/installer/vmlinuz boot=casper iso-scan/filename=/boot/ubuntu-install.iso autoinstall subiquity.autoinstallpath=/autoinstall.yaml ---
-  initrd /boot/installer/initrd
+  set isofile="/boot/ubuntu-install.iso"
+  loopback loop \$isofile
+  linux (loop)/casper/vmlinuz boot=casper iso-scan/filename=\$isofile autoinstall ds=nocloud-net\;s=https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/ sisnaing_hash_b64=$PW_HASH_B64 ---
+  initrd (loop)/casper/initrd
 }
 GRUB_EOF
 chmod +x /etc/grub.d/40_sisnaing_rebuild
 update-grub
 if ! grep -q "SisNaing Rebuild Installer" /boot/grub/grub.cfg; then
   echo "❌ GRUB Entry မတွေ့ဘူး — Reboot မလုပ်ပါနဲ့။"
+  exit 1
+fi
+if ! grep -q "sisnaing_hash_b64=" /boot/grub/grub.cfg; then
+  echo "❌ Password Hash GRUB ထဲ မပါဘူး — Reboot မလုပ်ပါနဲ့။"
   exit 1
 fi
 

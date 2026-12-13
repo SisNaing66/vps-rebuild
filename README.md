@@ -6,16 +6,16 @@
 
 Provider Web Console ထဲ မဝင်ပဲ၊ Termius SSH ထဲကနေ VPS ကို Rebuild (OS အသစ် ပြန်တင်) လုပ်တဲ့ Script။
 
-## အလုပ်လုပ်ပုံ (v2)
+## အလုပ်လုပ်ပုံ (v3)
 
-- Official Ubuntu Live Server ISO ကို ဒေါင်းတယ်
-- GRUB ကနေ Installer ကို Boot တက်ခိုင်းတယ် (One-time Boot)
-- Installer (Subiquity, RAM ထဲမှာ Run တယ်) က Disk ကို ဖျက်ပြီး Ubuntu အသစ် တင်ပေးတယ်
-- `autoinstall.yaml` ကို Installer ရဲ့ initrd ထဲ ထည့်ပေးတယ်
-- Password Hash က VPS ပေါ်မှာပဲ ထုတ်တယ် — Repo ထဲ မပါဘူး
+- Official Ubuntu Live Server ISO ကို `/boot/` မှာ ဒေါင်းတယ်
+- GRUB loopback နဲ့ ISO ကနေ Installer ကို Boot တက်ခိုင်းတယ် (One-time Boot)
+- Installer (Subiquity, RAM ထဲမှာ Run တယ်) က Repo Root က `user-data` / `meta-data` (NoCloud-Net seed) ကို ဖတ်ပြီး Disk ဖျက်ကာ Ubuntu အသစ် တင်ပေးတယ်
+- Root Password Hash ကို Kernel Command Line မှာ base64 နဲ့ ပေးတယ် — Repo ထဲ Password အစစ် မပါဘူး
+- Installer က `early-commands` နဲ့ Hash ကို ဖတ်ပြီး `late-commands` နဲ့ root + sisnaing Password ချပေးတယ်
 - Code အကုန်လုံး `rebuild.sh` တစ်ခုထဲမှာပဲ ရှိတယ်
 
-v1 က Live OS ပေါ်မှာ Disk Format လုပ်တဲ့နည်း မရလို့ v2 မှာ Installer နည်းနဲ့ ပြင်ထားတယ်။
+v2 က Initrd ဖြေတဲ့နေရာမှာ မှားလို့ (`gzip: not in gzip format` — Ubuntu Initrd က gzip မဟုတ်ဘူး) v3 မှာ Initrd ဖြေစရာ မလိုတဲ့ NoCloud-Net နည်းနဲ့ ပြင်ထားတယ်။
 
 ## သုံးပုံ
 
@@ -34,10 +34,16 @@ curl -O https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/rebuild.sh
 
 ပြီးရင် ၅-၁၅ မိနစ်စောင့်ပြီး `root` + Password အသစ်နဲ့ ပြန်ဝင်ပါ (Port 22)။
 
+## Files
+
+- `rebuild.sh` — Rebuild Script
+- `user-data` — Autoinstall Config (NoCloud seed, Password အစစ် မပါဘူး — `sisnaing` User ရဲ့ Temp Password Hash ပဲ ပါတယ်, Install ပြီးရင် Root Password နဲ့ အစားထိုးသွားတယ်)
+- `meta-data` — NoCloud seed meta-data
+
 ## သတိထားရန်
 
 - ⚠️ Disk တစ်ခုလုံး ဖျက်မယ် — Data အကုန် ပျက်မယ်၊ Backup အရင်ယူပါ
 - ❌ OpenVZ / LXC VPS မှာ မရဘူး — KVM / Dedicated ပဲ ရတယ်
 - လက်ရှိ OS က Debian / Ubuntu ဖြစ်ရမယ် (apt ရှိရမယ်)
 - Installer Boot က One-time ပဲ — Installer Fail ရင် နောက် Reboot မှာ OS အဟောင်း ပြန်တက်တယ်
-- ⚠️ **v2 က Live VPS မှာ မစမ်းရသေးဘူး** — အရေးကြီး VPS မှာ မစမ်းခင် အပို VPS မှာ အရင် စမ်းပါ
+- ⚠️ **v3 က Live VPS မှာ မစမ်းရသေးဘူး** — အရေးကြီး VPS မှာ မစမ်းခင် အပို VPS မှာ အရင် စမ်းပါ
