@@ -33,3 +33,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/
 ## Credit
 
 OS တင်ပေးတဲ့ အပိုင်းက [bin456789/reinstall](https://github.com/bin456789/reinstall) ကို သုံးထားပါတယ်။
+
+## SisNaing Toolkit (`tools.sh`)
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/tools.sh" -o /tmp/t.sh && bash /tmp/t.sh
+```
