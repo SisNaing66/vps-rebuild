@@ -1,31 +1,40 @@
 #!/bin/bash
 # ============================================================
-#  SisNaing VPS Rebuild — Ubuntu 22.04 / 24.04
+#  SisNaing VPS Rebuild — Ubuntu 22.04 / 24.04  (v2)
 #  ------------------------------------------------------------
 #  Author : SisNaing
 #  GitHub : https://github.com/SisNaing66
 #  Repo   : https://github.com/SisNaing66/vps-rebuild
 #  Brand  : SIS NAING
 #
-#  Official Ubuntu Archive ကနေပဲ Package တွေကို ဒေါင်းပြီး
-#  debootstrap + grub နဲ့ OS အသစ် ပြန်တင်ပေးတာ။
-#  Code အကုန်လုံး ဒီ File တစ်ခုထဲမှာပဲ ရှိတယ် — ဖတ်ကြည့်လို့ရတယ်။
+#  နည်းလမ်း (v1 က debootstrap နည်း မရလို့ ပြင်ထားတာ):
+#  Live OS ပေါ်မှာ Disk ကို တိုက်ရိုက် Format လုပ်လို့မရဘူး —
+#  Kernel က Partition Table အသစ်ကို လက်မခံလို့ပါ။
+#  ဒီ v2 က Official Ubuntu Live Server ISO ကို ဒေါင်းပြီး
+#  GRUB ကနေ Installer ကို Boot တက်ခိုင်းတယ်။
+#  Installer (Subiquity, RAM ထဲမှာ Run တယ်) က Disk ကို
+#  ဖျက်ပြီး Ubuntu အသစ် တင်ပေးတယ်။
+#  autoinstall.yaml ကို Installer ရဲ့ initrd ထဲ ထည့်ပေးတယ် —
+#  Subiquity က Root Filesystem မှာ autoinstall.yaml ကို ရှာတယ်။
+#  Password Hash က VPS ပေါ်မှာပဲ ထုတ်တယ် — Repo ထဲ မပါဘူး။
 #
 #  သုံးပုံ (Termius):
 #    bash rebuild.sh
 #    1) Rebuild ချမလား? -> Y Enter
 #    2) OS ရွေး -> 1 = Ubuntu 22.04, 2 = Ubuntu 24.04
 #    3) Password အသစ် ၂ ခါရိုက်
-#    4) Enter ခေါက်တာနဲ့ Rebuild စတယ်
+#    4) Enter ခေါက်တာနဲ့ Installer Boot တက်ပြီး Rebuild စတယ်
 #
 #  ⚠️ Disk တစ်ခုလုံး ဖျက်မယ် — Data အကုန် ပျက်မယ်
 #  ❌ OpenVZ / LXC မှာ မရဘူး (KVM / Dedicated ပဲ)
 #  လက်ရှိ OS က Debian / Ubuntu ဖြစ်ရမယ် (apt ရှိရမယ်)
+#  Installer Boot က One-time ပဲ (grub-reboot) — Installer
+#  Fail ရင် နောက် Reboot မှာ OS အဟောင်း ပြန်တက်တယ်။
 # ============================================================
 set -e
 
 echo "=============================================="
-echo "  SisNaing VPS Rebuild — Ubuntu"
+echo "  SisNaing VPS Rebuild — Ubuntu (v2)"
 echo "  by SisNaing | github.com/SisNaing66"
 echo "=============================================="
 echo "IP       : $(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -37,23 +46,19 @@ echo "⚠️  Disk တစ်ခုလုံး ဖျက်ပြီး OS အ�
 echo "    Data အကုန် ပျက်မယ်။ Backup အရင်ယူထားပါ။"
 echo ""
 
-# ---------- root check ----------
 if [ "$(id -u)" -ne 0 ]; then
   echo "❌ root နဲ့ run ရမယ်။ sudo -i လုပ်ပြီး ပြန် run ပါ။"
   exit 1
 fi
 
-# ---------- OpenVZ / LXC check ----------
 VIRT="$(systemd-detect-virt 2>/dev/null || echo unknown)"
 if [ "$VIRT" = "openvz" ] || [ "$VIRT" = "lxc" ]; then
   echo "❌ ဒီ VPS က $VIRT ဖြစ်နေလို့ Rebuild လုပ်လို့မရဘူး။"
   exit 1
 fi
 
-# ---------- apt ရှိမရှိ ----------
 if ! command -v apt-get >/dev/null 2>&1; then
   echo "❌ လက်ရှိ OS က Debian/Ubuntu မဟုတ်ဘူး (apt မရှိဘူး)။"
-  echo "   ဒီ Script က Debian/Ubuntu VPS တွေအတွက်ပဲ။"
   exit 1
 fi
 
@@ -80,14 +85,13 @@ while true; do
   echo -n "ရွေးပါ [1/2]: "
   read OS_CHOICE
   case "$OS_CHOICE" in
-    1) OS_VERSION="22.04"; CODENAME="jammy";  break ;;
-    2) OS_VERSION="24.04"; CODENAME="noble";  break ;;
+    1) OS_VERSION="22.04"; CODENAME="jammy";  ISO_URL="https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso"; break ;;
+    2) OS_VERSION="24.04"; CODENAME="noble"; ISO_URL="https://releases.ubuntu.com/24.04/ubuntu-24.04.3-live-server-amd64.iso"; break ;;
     *) echo "1 ဒါမှမဟုတ် 2 ပဲ ရိုက်ပါ." ;;
   esac
 done
 
 # ---------- 3. Password အသစ် ----------
-# ' " $ ` \ နဲ့ space ပါရင် chroot ထဲမှာ ပြဿနာတက်နိုင်လို့ လက်မခံဘူး
 echo ""
 while true; do
   echo -n "Password အသစ် ရိုက်ပါ (မမြင်ရဘူး): "
@@ -98,7 +102,6 @@ while true; do
   fi
   if ! echo "$PW1" | grep -Eq '^[A-Za-z0-9@#%_+=-]+$'; then
     echo "❌ Password မှာ စာလုံး/ဂဏန်း/@ # % _ + - = ပဲ သုံးပါ။"
-    echo "   ' \" \$ \` \\ space တွေ မသုံးပါနဲ့။ ပြန်ရိုက်ပါ။"
     continue
   fi
   echo -n "Password အသစ် ထပ်ရိုက်ပါ: "
@@ -110,18 +113,7 @@ while true; do
   break
 done
 
-# ---------- Disk / Boot / Network ရှာတာ ----------
-ROOT_SRC="$(findmnt -no SOURCE /)"
-DISK="/dev/$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null)"
-if [ -z "$DISK" ] || [ "$DISK" = "/dev/" ] || [ ! -b "$DISK" ]; then
-  echo "❌ Disk ကို ရှာမတွေ့ဘူး ($ROOT_SRC) — Rebuild မလုပ်ရဲဘူး။"
-  exit 1
-fi
-case "$DISK" in
-  *nvme*|*mmcblk*) P="p" ;;
-  *) P="" ;;
-esac
-if [ -d /sys/firmware/efi ]; then UEFI="yes"; else UEFI="no"; fi
+HOSTNAME_NOW="$(hostname)"
 IFACE="$(ip route 2>/dev/null | awk '/^default/{print $5; exit}')"
 MYIP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 
@@ -130,132 +122,114 @@ echo "=============================================="
 echo "  အကျဉ်းချုပ်"
 echo "=============================================="
 echo "  OS       : Ubuntu $OS_VERSION ($CODENAME)"
-echo "  Disk     : $DISK"
-echo "  Boot     : $([ "$UEFI" = yes ] && echo UEFI || echo BIOS)"
 echo "  Network  : $IFACE / $MYIP"
-echo "  User     : root"
+echo "  User     : root ( + sisnaing, Password တူ)"
 echo "  SSH Port : 22"
+echo "  နည်း     : GRUB + Official Ubuntu Installer"
 echo "=============================================="
 echo ""
-echo -n "Enter ခေါက်ရင် Rebuild စမယ် (မလုပ်ချင်ရင် Ctrl+C နှိပ်ပါ): "
+echo -n "Enter ခေါက်ရင် Installer Boot တက်မယ် (မလုပ်ချင်ရင် Ctrl+C နှိပ်ပါ): "
 read DUMMY
 
-# ---------- လိုတဲ့ Tool တွေ သွင်းတာ ----------
+# ---------- Tool တွေ + Password Hash ----------
 echo ""
-echo "⬇️  လိုတဲ့ Tool တွေ သွင်းနေတယ် (debootstrap, gdisk, parted)..."
+echo "⬇️  လိုတဲ့ Tool တွေ သွင်းနေတယ်..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq debootstrap gdisk parted dosfstools e2fsprogs openssl curl iproute2 >/dev/null
+apt-get install -y -qq curl cpio gzip openssl grub-pc-bin grub-efi-amd64-bin genisoimage 2>/dev/null || apt-get install -y -qq curl cpio gzip openssl
 
-# ---------- ⚠️ ဒီကနေစပြီး ပြန်လှည့်လို့မရဘူး — Disk ဖျက်မယ် ----------
-echo ""
-echo "💥 Disk $DISK ကို ဖျက်ပြီး Partition အသစ် လုပ်နေတယ်..."
-sgdisk --zap-all "$DISK" >/dev/null
-if [ "$UEFI" = "yes" ]; then
-  sgdisk -n 1:0:+512M -t 1:EF00 -c 1:EFI -n 2:0:0 -t 2:8300 -c 2:ROOT "$DISK" >/dev/null
-  EFI_PART="${DISK}${P}1"
-  ROOT_PART="${DISK}${P}2"
-else
-  sgdisk -n 1:0:+1M -t 1:EF02 -c 1:BIOS -n 2:0:0 -t 2:8300 -c 2:ROOT "$DISK" >/dev/null
-  EFI_PART=""
-  ROOT_PART="${DISK}${P}2"
+PW_HASH="$(openssl passwd -6 "$PW1")"
+unset PW1 PW2
+
+# ---------- ISO ဒေါင်း ----------
+mkdir -p /boot/installer
+ISO_FILE="/boot/ubuntu-install.iso"
+if [ ! -f "$ISO_FILE" ] || [ "$(stat -c%s "$ISO_FILE" 2>/dev/null || echo 0)" -lt 1000000000 ]; then
+  echo "⬇️  Official Ubuntu $OS_VERSION ISO ဒေါင်းနေတယ် (~2GB, ခဏကြာမယ်)..."
+  curl -L -o "$ISO_FILE" "$ISO_URL"
 fi
-partprobe "$DISK" 2>/dev/null || true
-sleep 2
-
-echo "💾 Format လုပ်နေတယ်..."
-if [ -n "$EFI_PART" ]; then mkfs.vfat -F32 "$EFI_PART" >/dev/null; fi
-mkfs.ext4 -F "$ROOT_PART" >/dev/null
-
-NEWROOT=/mnt/newroot
-mkdir -p "$NEWROOT"
-mount "$ROOT_PART" "$NEWROOT"
-if [ -n "$EFI_PART" ]; then
-  mkdir -p "$NEWROOT/boot/efi"
-  mount "$EFI_PART" "$NEWROOT/boot/efi"
+ISO_SIZE="$(stat -c%s "$ISO_FILE")"
+if [ "$ISO_SIZE" -lt 1000000000 ]; then
+  echo "❌ ISO ဒေါင်းတာ မပြည့်စုံဘူး ($ISO_SIZE bytes) — Internet စစ်ပြီး ပြန် Run ပါ။"
+  exit 1
 fi
+echo "✅ ISO ရပြီ ($ISO_SIZE bytes)"
 
-# ---------- Ubuntu အသစ် debootstrap နဲ့ သွင်းတာ ----------
-echo ""
-echo "⬇️  Ubuntu $OS_VERSION ကို Official Archive ကနေ ဒေါင်းနေတယ်..."
-echo "    ဒီအဆင့် ၃-၈ မိနစ်လောက် ကြာနိုင်တယ်..."
-debootstrap --arch=amd64 "$CODENAME" "$NEWROOT" http://archive.ubuntu.com/ubuntu/
+# ---------- ISO ကနေ Kernel + Initrd ထုတ် ----------
+echo "📦 ISO ကနေ Kernel + Initrd ထုတ်နေတယ်..."
+mkdir -p /mnt/iso
+mount -o loop "$ISO_FILE" /mnt/iso
+cp /mnt/iso/casper/vmlinuz /boot/installer/vmlinuz
+cp /mnt/iso/casper/initrd /boot/installer/initrd
+umount /mnt/iso
 
-# ---------- Network Config ကို လက်ရှိ VPS ကနေ ကူးတာ ----------
-# Static IP ရှိရင် အဲ့အတိုင်း ပြန်ရအောင် — DHCP ဆိုရင် DHCP အတိုင်း
-mkdir -p "$NEWROOT/etc/netplan"
-if ls /etc/netplan/*.yaml >/dev/null 2>&1; then
-  cp /etc/netplan/*.yaml "$NEWROOT/etc/netplan/" 2>/dev/null || true
-elif [ -f /etc/network/interfaces ]; then
-  cp /etc/network/interfaces "$NEWROOT/etc/network/interfaces" 2>/dev/null || true
-fi
-# ဘာမှ မကူးမိရင် DHCP config အသစ် ရေးပေးတာ
-if [ -z "$(ls -A "$NEWROOT/etc/netplan/" 2>/dev/null)" ] && [ ! -s "$NEWROOT/etc/network/interfaces" ]; then
-  cat > "$NEWROOT/etc/netplan/01-netcfg.yaml" <<NET_EOF
+# ---------- autoinstall.yaml ရေး (VPS ပေါ်မှာပဲ, Repo ထဲ မပါဘူး) ----------
+cat > /boot/installer/autoinstall.yaml <<AUTO_EOF
+version: 1
+identity:
+  hostname: $HOSTNAME_NOW
+  username: sisnaing
+  password: "$PW_HASH"
+locale: en_US.UTF-8
+keyboard:
+  layout: us
+timezone: Asia/Yangon
 network:
   version: 2
   ethernets:
-    $IFACE:
+    id0:
+      match:
+        name: "e*"
       dhcp4: true
-NET_EOF
-fi
+storage:
+  layout:
+    name: direct
+ssh:
+  install-server: true
+  allow-pw: true
+packages:
+  - openssh-server
+  - curl
+late-commands:
+  - echo 'root:$PW_HASH' | curtin in-target --target=/target -- chpasswd -e
+  - printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' | curtin in-target --target=/target -- tee /etc/ssh/sshd_config.d/99-root.conf
+  - curtin in-target --target=/target -- systemctl enable ssh
+AUTO_EOF
 
-# ---------- chroot ထဲမှာ OS ပြင်ဆင်တာ ----------
-ROOT_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
-EFI_UUID=""
-[ -n "$EFI_PART" ] && EFI_UUID="$(blkid -s UUID -o value "$EFI_PART")"
+# ---------- autoinstall.yaml ကို initrd ထဲ ထည့် ----------
+echo "📦 autoinstall.yaml ကို initrd ထဲ ထည့်နေတယ်..."
+rm -rf /tmp/initrd-work
+mkdir -p /tmp/initrd-work
+cd /tmp/initrd-work
+zcat /boot/installer/initrd | cpio -id --quiet
+cp /boot/installer/autoinstall.yaml ./autoinstall.yaml
+find . | cpio -H newc -o --quiet | gzip -9 > /boot/installer/initrd-new.gz
+cd /
+rm -rf /tmp/initrd-work
+mv /boot/installer/initrd-new.gz /boot/installer/initrd
+ls -lh /boot/installer/
 
-cat > "$NEWROOT/root/setup.sh" <<SETUP_EOF
-#!/bin/bash
-set -e
-export DEBIAN_FRONTEND=noninteractive
-echo "root:$PW1" | chpasswd
-echo "$HOSTNAME" > /etc/hostname
-cat > /etc/hosts <<HOSTS_EOF
-127.0.0.1 localhost
-127.0.1.1 $HOSTNAME
-HOSTS_EOF
-ln -sf /usr/share/zoneinfo/Asia/Yangon /etc/localtime
-cat > /etc/apt/sources.list <<APT_EOF
-deb http://archive.ubuntu.com/ubuntu/ $CODENAME main restricted universe multiverse
-deb http://archive.ubuntu.com/ubuntu/ $CODENAME-updates main restricted universe multiverse
-deb http://archive.ubuntu.com/ubuntu/ $CODENAME-security main restricted universe multiverse
-APT_EOF
-apt-get update -qq
-apt-get install -y -qq linux-image-generic grub-pc-bin grub-efi-amd64-bin openssh-server netplan.io iproute2 curl ca-certificates sudo ifupdown 2>/dev/null || apt-get install -y -qq linux-image-generic openssh-server netplan.io iproute2 curl ca-certificates sudo
-mkdir -p /etc/ssh/sshd_config.d
-printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/99-root.conf
-systemctl enable ssh 2>/dev/null || true
-cat > /etc/fstab <<FSTAB_EOF
-UUID=$ROOT_UUID / ext4 defaults 0 1
-FSTAB_EOF
-if [ -n "$EFI_UUID" ]; then
-  echo "UUID=$EFI_UUID /boot/efi vfat umask=0077 0 1" >> /etc/fstab
+# ---------- GRUB Entry (One-time Boot) ----------
+cat > /etc/grub.d/40_sisnaing_rebuild <<GRUB_EOF
+#!/bin/sh
+exec tail -n +3 \$0
+menuentry 'SisNaing Rebuild Installer' {
+  linux /boot/installer/vmlinuz boot=casper iso-scan/filename=/boot/ubuntu-install.iso autoinstall subiquity.autoinstallpath=/autoinstall.yaml ---
+  initrd /boot/installer/initrd
+}
+GRUB_EOF
+chmod +x /etc/grub.d/40_sisnaing_rebuild
+update-grub
+if ! grep -q "SisNaing Rebuild Installer" /boot/grub/grub.cfg; then
+  echo "❌ GRUB Entry မတွေ့ဘူး — Reboot မလုပ်ပါနဲ့။"
+  exit 1
 fi
-SETUP_EOF
 
 echo ""
-echo "⚙️  OS အသစ် ထဲမှာ Kernel, GRUB, SSH တွေ သွင်းနေတယ်..."
-mount --bind /dev "$NEWROOT/dev"
-mount --bind /proc "$NEWROOT/proc"
-mount --bind /sys "$NEWROOT/sys"
-chroot "$NEWROOT" /bin/bash /root/setup.sh
-
-# ---------- GRUB သွင်းတာ ----------
-echo "💽 GRUB သွင်းနေတယ်..."
-if [ "$UEFI" = "yes" ]; then
-  chroot "$NEWROOT" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --no-nvram --removable
-else
-  chroot "$NEWROOT" grub-install --target=i386-pc --boot-directory=/boot "$DISK"
-fi
-chroot "$NEWROOT" update-grub
-rm -f "$NEWROOT/root/setup.sh"
-
-umount -R "$NEWROOT" 2>/dev/null || umount "$NEWROOT/dev" "$NEWROOT/proc" "$NEWROOT/sys" "$NEWROOT/boot/efi" "$NEWROOT" 2>/dev/null || true
-sync
-
-echo ""
-echo "✅ Rebuild ပြင်ဆင်မှု ပြီးပြီ — Reboot လုပ်နေတယ်..."
-echo "   ၅-၁၅ မိနစ်စောင့်ပြီး root + Password အသစ်နဲ့ ပြန်ဝင်ပါ (Port 22)။"
+echo "✅ ပြင်ဆင်မှု ပြီးပြီ — Installer ကို One-time Boot လုပ်ပြီး Reboot နေတယ်..."
+echo "   Installer က ၅-၁၅ မိနစ်လောက် ကြာမယ်။"
+echo "   ပြီးရင် root + Password အသစ်နဲ့ ပြန်ဝင်ပါ (Port 22)။"
+echo "   Installer Fail ရင် နောက် Reboot မှာ OS အဟောင်း ပြန်တက်တယ်။"
 sleep 3
+grub-reboot 'SisNaing Rebuild Installer'
 reboot
