@@ -4,7 +4,7 @@
 #        After the first run (as root): vps      (live: vps -w)
 
 export LC_ALL=C
-R=$'\e[0m'; B=$'\e[1m'; D=$'\e[2m'
+R=$'\e[0m'; B=$'\e[1m'; D=$'\e[38;5;250m'
 RED=$'\e[38;5;203m'; GRN=$'\e[38;5;84m'; YLW=$'\e[38;5;221m'
 CYN=$'\e[38;5;81m'; PNK=$'\e[38;5;213m'; WHT=$'\e[38;5;255m'
 LINE_W=44
@@ -18,7 +18,7 @@ top() {  # title color
   printf ' %s╭─ %s%s%s %s%s╮%s\n' "$BOX_C" "$B$WHT" "$1" "$R" "$BOX_C" "$(repeat '─' $((LINE_W - ${#1} - 5)))" "$R"
 }
 bottom() { printf ' %s╰%s╯%s\n' "$BOX_C" "$(repeat '─' $((LINE_W - 2)))" "$R"; }
-row() { printf ' %s│%s %s%-9s%s %s\e[K\e[%dG%s│%s\n' "$BOX_C" "$R" "$D" "$1" "$R" "$2" $((LINE_W + 1)) "$BOX_C" "$R"; }
+row() { printf ' %s│%s %s%-9s%s '"$WHT"'%s\e[K\e[%dG%s│%s\n' "$BOX_C" "$R" "$D" "$1" "$R" "$2" $((LINE_W + 1)) "$BOX_C" "$R"; }
 
 bar() {
   local p=$1 w=22 f c
@@ -50,6 +50,17 @@ net_read() {
 }
 
 json() { printf '%s' "$GEO" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n1 | sed 's/.*:[[:space:]]*"//; s/"$//' | tr -d '\000-\037\\'; }
+
+country_name() {
+  case "$1" in
+    SG) echo "Singapore";; US) echo "United States";; GB) echo "United Kingdom";;
+    JP) echo "Japan";; KR) echo "South Korea";; HK) echo "Hong Kong";; TW) echo "Taiwan";;
+    TH) echo "Thailand";; MY) echo "Malaysia";; ID) echo "Indonesia";; VN) echo "Vietnam";;
+    IN) echo "India";; MM) echo "Myanmar";; CN) echo "China";; AU) echo "Australia";;
+    DE) echo "Germany";; FR) echo "France";; NL) echo "Netherlands";; FI) echo "Finland";;
+    CA) echo "Canada";; *) echo "$1";;
+  esac
+}
 
 fetch_geo() {
   GEO=""; IP=""; CITY=""; COUNTRY=""; ISP=""
@@ -85,7 +96,7 @@ render() {
   su=$(awk -v t="$st" -v f="$sf" 'BEGIN{printf "%.0f", t-f}')
   read -r dt du dp <<<"$(df -Pk / | awk 'NR==2{gsub(/%/,"",$5); printf "%.0f %.0f %d", $2*1024, $3*1024, $5}')"
 
-  printf '\n %s%s ◆ SIS NAING VPS ◆ %s  %s%s%s\n\n' "$B" $'\e[48;5;54m'"$WHT" "$R" "$D" "$(date '+%Y-%m-%d %H:%M')" "$R"
+  printf '\n %s%s ◆ SIS NAING VPS ◆ %s  %s%s%s\n\n' "$B" $'\e[48;5;54m'"$WHT" "$R" "$D" "$(TZ='<+0630>-6:30' date '+%Y-%m-%d %H:%M') MMT" "$R"
 
   local host; host=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)
   top "SERVER" "$CYN"
@@ -100,7 +111,7 @@ render() {
   if [ -n "$IP" ]; then
     row "IP"      "$B$YLW${IP:0:28}$R"
     row "City"    "${CITY:0:28}"
-    row "Country" "$COUNTRY"
+    row "Country" "$(country_name "$COUNTRY")"
     row "ISP"     "${ISP:0:28}"
   else
     row "Status"  "${D}lookup unavailable$R"
