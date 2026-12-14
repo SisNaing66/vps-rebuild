@@ -39,3 +39,13 @@ OS တင်ပေးတဲ့ အပိုင်းက [bin456789/reinstall](ht
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/tools.sh" -o /tmp/t.sh && bash /tmp/t.sh
 ```
+
+## Sis Naing VPS Dashboard (`vps.sh`)
+
+CPU, RAM, Disk, Traffic, Location ကို Terminal ထဲမှာ ကြည့်ရန်:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/vps.sh)
+```
+
+`root` နဲ့ ပထမဆုံး run တဲ့အခါ `vnstat` နဲ့ `vps` command ကို အလိုလို install လုပ်ပါတယ်။ နောက်ပိုင်း `vps` (live: `vps -w`) လို့ပဲ ရိုက်ပါ။
