@@ -29,6 +29,31 @@ need_root() {
     fi
     return 0
 }
+country_name() {
+    case "$1" in
+        SG) echo "Singapore" ;;
+        US) echo "United States" ;;
+        GB) echo "United Kingdom" ;;
+        JP) echo "Japan" ;;
+        KR) echo "South Korea" ;;
+        HK) echo "Hong Kong" ;;
+        TW) echo "Taiwan" ;;
+        TH) echo "Thailand" ;;
+        MY) echo "Malaysia" ;;
+        ID) echo "Indonesia" ;;
+        VN) echo "Vietnam" ;;
+        IN) echo "India" ;;
+        MM) echo "Myanmar" ;;
+        CN) echo "China" ;;
+        AU) echo "Australia" ;;
+        DE) echo "Germany" ;;
+        FR) echo "France" ;;
+        NL) echo "Netherlands" ;;
+        FI) echo "Finland" ;;
+        CA) echo "Canada" ;;
+        *) echo "$1" ;;
+    esac
+}
 gather_info() {
     SYS_OS=$(grep -E '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d'"' -f2)
     [ -z "${SYS_OS:-}" ] && SYS_OS=$(uname -s 2>/dev/null || echo "unknown")
@@ -49,6 +74,13 @@ gather_info() {
     if [ -n "${SYS_ASN:-}" ]; then SYS_ISP_FULL="$SYS_ASN"; else SYS_ISP_FULL="${SYS_ISP:-unknown}"; fi
     [ -z "${SYS_COUNTRY:-}" ] && SYS_COUNTRY="unknown"
     [ -z "${SYS_CC:-}" ] && SYS_CC="--"
+    # Prefer Cloudflare's country for this IP; keep ip-api's answer if it fails
+    local cc
+    cc=$(curl -s -m 8 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^loc=//p' | tr -d '\r')
+    if [[ "$cc" =~ ^[A-Z]{2}$ ]] && [ "$cc" != "XX" ] && [ "$cc" != "$SYS_CC" ]; then
+        SYS_CC="$cc"
+        SYS_COUNTRY=$(country_name "$cc")
+    fi
     SYS_LOC="${SYS_COUNTRY}, ${SYS_CC}"
 }
 hr()    { printf '%b%s%b\n' "$1" "==============================================" "$C_NC"; }
