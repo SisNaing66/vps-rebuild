@@ -74,6 +74,10 @@ gather_info() {
     if [ -n "${SYS_ASN:-}" ]; then SYS_ISP_FULL="$SYS_ASN"; else SYS_ISP_FULL="${SYS_ISP:-unknown}"; fi
     [ -z "${SYS_COUNTRY:-}" ] && SYS_COUNTRY="unknown"
     [ -z "${SYS_CC:-}" ] && SYS_CC="--"
+    # Prefer ipinfo.io for the ISP/ASN; keep ip-api's answer if it fails
+    local org
+    org=$(curl -fsS -m 8 https://ipinfo.io/org 2>/dev/null | tr -d '\r\n')
+    [[ "$org" =~ ^AS[0-9]+\ .+ ]] && SYS_ISP_FULL="$org"
     # Prefer Cloudflare's country for this IP; keep ip-api's answer if it fails
     local cc
     cc=$(curl -s -m 8 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^loc=//p' | tr -d '\r')
