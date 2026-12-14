@@ -162,6 +162,43 @@ add_vnstat() {
   command -v vnstat >/dev/null && systemctl enable --now vnstat
 }
 
+has_data() {
+  local d
+  d=$(vnstat -i "$1" --oneline b 2>/dev/null | cut -d';' -f6)
+  [[ $d =~ ^[0-9]+$ ]]
+}
+
+# install vnstat and wait for its first figures, so Today/Month show on the first run
+prepare_vnstat() {
+  local iface pid s=0 conf=${VNSTAT_CONF:-/etc/vnstat.conf}
+  iface=$(main_iface)
+  if ! command -v vnstat >/dev/null; then
+    nohup bash -c "$(declare -f add_vnstat); add_vnstat" >/var/log/vps-vnstat.log 2>&1 </dev/null &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+      printf '\r Installing vnstat... %ds ' "$s"; sleep 1; s=$((s + 1))
+    done
+    printf '\n'
+    if ! command -v vnstat >/dev/null; then
+      echo " vnstat install failed, see /var/log/vps-vnstat.log"
+      return 0
+    fi
+  fi
+  has_data "$iface" && return 0
+
+  # save every minute instead of every 5, so figures appear sooner
+  if [ -f "$conf" ] && ! grep -q '^SaveInterval 1$' "$conf"; then
+    sed -i '/^[;#]*[[:space:]]*SaveInterval[[:space:]]/d' "$conf"
+    echo "SaveInterval 1" >>"$conf"
+    systemctl restart vnstat >/dev/null 2>&1
+  fi
+  for ((s = 100; s > 0; s--)); do
+    has_data "$iface" && break
+    printf '\r Collecting traffic data... %3ds ' "$s"; sleep 1
+  done
+  printf '\n'
+}
+
 setup() {
   local dst=/usr/local/bin/vps tmp
   [ "$(id -u)" = 0 ] || return 0
@@ -174,10 +211,7 @@ setup() {
   grep -q '^# Sis Naing VPS Dashboard' "$tmp" && bash -n "$tmp" && install -m 755 "$tmp" "$dst"
   rm -f "$tmp"
 
-  # apt can take minutes on a new VPS, so install vnstat in the background
-  if ! command -v vnstat >/dev/null; then
-    nohup bash -c "$(declare -f add_vnstat); add_vnstat" >/var/log/vps-vnstat.log 2>&1 </dev/null &
-  fi
+  prepare_vnstat
 }
 
 setup

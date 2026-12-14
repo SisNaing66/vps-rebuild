@@ -48,4 +48,4 @@ CPU, RAM, Disk, Traffic, Location ကို Terminal ထဲမှာ ကြည�
 bash <(curl -fsSL https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/vps.sh)
 ```
 
-`root` နဲ့ ပထမဆုံး run တဲ့အခါ `vnstat` နဲ့ `vps` command ကို အလိုလို install လုပ်ပါတယ်။ နောက်ပိုင်း `vps` (live: `vps -w`) လို့ပဲ ရိုက်ပါ။
+`root` နဲ့ ပထမဆုံး run တဲ့အခါ `vps` command နဲ့ `vnstat` ကို install လုပ်ပြီး traffic data ရတဲ့အထိ စောင့်ကာ ပြပါတယ် (မိနစ်အနည်းငယ် ကြာနိုင်ပါတယ်)။ နောက်ပိုင်း `vps` (live: `vps -w`) လို့ပဲ ရိုက်ပါ။
