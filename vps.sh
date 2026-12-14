@@ -151,6 +151,17 @@ render() {
 
 # first run as root: add the "vps" command, plus vnstat for today/month traffic
 RAW_URL="https://raw.githubusercontent.com/SisNaing66/vps-rebuild/main/vps.sh"
+add_vnstat() {
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+  if command -v apt-get >/dev/null; then
+    apt-get -o DPkg::Lock::Timeout=600 install -y vnstat ||
+      { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y vnstat; }
+  elif command -v dnf >/dev/null; then dnf install -y vnstat
+  elif command -v yum >/dev/null; then yum install -y vnstat
+  fi
+  command -v vnstat >/dev/null && systemctl enable --now vnstat
+}
+
 setup() {
   local dst=/usr/local/bin/vps tmp
   [ "$(id -u)" = 0 ] || return 0
@@ -158,19 +169,15 @@ setup() {
   # never overwrite another program that is also called "vps"
   [ -e "$dst" ] && ! grep -q '^# Sis Naing VPS Dashboard' "$dst" && return 0
 
-  if ! command -v vnstat >/dev/null; then
-    echo "Installing vnstat (first run only)..."
-    if command -v apt-get >/dev/null; then apt-get install -y vnstat || { apt-get update && apt-get install -y vnstat; }
-    elif command -v dnf >/dev/null; then dnf install -y vnstat
-    elif command -v yum >/dev/null; then yum install -y vnstat
-    fi >/dev/null 2>&1 </dev/null
-  fi
-  command -v vnstat >/dev/null && systemctl enable --now vnstat >/dev/null 2>&1
-
   tmp=$(mktemp) || return 0
   if [ -f "$0" ]; then cat "$0" >"$tmp"; else curl -fsSL --max-time 15 "$RAW_URL" -o "$tmp"; fi
   grep -q '^# Sis Naing VPS Dashboard' "$tmp" && bash -n "$tmp" && install -m 755 "$tmp" "$dst"
   rm -f "$tmp"
+
+  # apt can take minutes on a new VPS, so install vnstat in the background
+  if ! command -v vnstat >/dev/null; then
+    nohup bash -c "$(declare -f add_vnstat); add_vnstat" >/var/log/vps-vnstat.log 2>&1 </dev/null &
+  fi
 }
 
 setup
